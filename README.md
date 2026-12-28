@@ -5,7 +5,7 @@ Takes a vendor invoice (PDF or image) and returns a decision with reasons: appro
 ## How it works
 
 1. **Open the document.** Uses the PDF's own text, or OCR for scans.
-2. **Read the fields.** Gemini returns structured data. If it's unavailable, a rules-based reader takes over.
+2. **Read the fields.** A fast Gemini model returns structured data. If it's busy, the next model is tried. If none respond, a rules-based reader takes over.
 3. **Check it's complete.** Required fields, arithmetic, dates, and whether each key value is really on the page.
 4. **Check the vendor.** Tax ID, approval status and bank details against the vendor list.
 5. **Look for duplicates.** Exact repeats, and the same bill under a slightly changed number.
