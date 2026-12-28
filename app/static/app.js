@@ -1,0 +1,102 @@
+const $=(s,r=document)=>r.querySelector(s), main=$('#main');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr=n=>n==null?'':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:n%1?2:0,maximumFractionDigits:2}).format(n);
+const when=t=>new Date(t*1000).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+const day=s=>s?new Date(s+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
+const STATUS={running:'Running',approved:'Approved',review:'Needs review',rejected:'Rejected',failed:'Could not read'};
+const PATH={pass:'M2 6.5 5 9.5 10 3',flag:'M6 2v5M6 10v.1',stop:'M3 3l6 6M9 3l-6 6',failed:'M3 3l6 6M9 3l-6 6',info:'M6 6v4M6 2.2v.1',skipped:'M3 6h6'};
+const WORD={pass:'Passed',flag:'Needs attention',stop:'Failed',failed:'Failed',info:'Note',skipped:'Skipped',waiting:'Waiting',running:'Running'};
+const icon=s=>`<span class="ic ${s}" role="img" aria-label="${WORD[s]}">${PATH[s]?`<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${PATH[s]}"/></svg>`:''}</span>`;
+let toastT; const toast=m=>{$('#toast').textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').textContent='',5000)};
+async function api(u,o){let r;try{r=await fetch(u,o)}catch{throw Error("Can't reach the server. Check your connection and try again.")}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof j.detail==='string'?j.detail:'The server could not do that. Try again.');return j}
+let view=0,timer;
+
+async function home(v){
+  const [samples,rec]=await Promise.all([api('/api/samples'),api('/api/records')]); if(v!==view)return;
+  main.innerHTML=`<div class="start"><div><h1>Check an invoice before it's paid</h1>
+   <p>Upload a vendor invoice. It is read, matched to a purchase order, and approved, held or rejected with reasons.</p>
+   <label class="drop"><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg"><b>Choose an invoice</b><span>or drop it here. PDF, PNG or JPG, up to 10 MB</span></label>
+   <p class="small muted" style="margin-top:12px">This is a public demo, so anyone with the link can see uploads. Don't use real invoices.${rec.ai?' Files are sent to Google Gemini to be read.':' No AI key is set, so the backup reader is in use.'}</p></div>
+   <div><h2>Or run a sample</h2><ul class="samples">${samples.map(s=>`<li><div><b>${esc(s.name)}</b><span class="muted">${esc(s.about)}</span></div><a class="small" href="/api/samples/${s.key}.pdf" target="_blank" aria-label="View ${esc(s.name)} PDF">View PDF</a><button class="btn plain" data-s="${s.key}" aria-label="Run ${esc(s.name)}">Run</button></li>`).join('')}</ul>
+   <p class="small muted" style="margin-top:12px">Samples can be run as often as you like. To see a repeat rejected, run one, then upload its PDF.</p></div></div>`;
+  const go=async f=>{try{const r=await f();location.hash='#/run/'+r.id}catch(e){toast(e.message)}};
+  const send=f=>{if(!f)return;const d=new FormData();d.append('file',f);go(()=>api('/api/runs',{method:'POST',body:d}))};
+  main.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>go(()=>api(`/api/samples/${b.dataset.s}/run`,{method:'POST'})));
+  $('#file').onchange=e=>send(e.target.files[0]);
+  const d=$('.drop');['dragover','dragenter'].forEach(n=>d.addEventListener(n,e=>{e.preventDefault();d.classList.add('over')}));d.addEventListener('dragleave',()=>d.classList.remove('over'));
+  d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('over');send(e.dataTransfer.files[0])});
+}
+
+const LABEL={vendor_name:'Vendor',vendor_gstin:'Tax ID (GSTIN)',invoice_number:'Invoice number',invoice_date:'Invoice date',po_number:'PO number',subtotal:'Subtotal',tax:'Tax',total:'Total',bank_account:'Bank account',ifsc:'IFSC'};
+const fieldList=f=>`<dl class="fields">${Object.entries(LABEL).map(([k,l])=>`<dt>${l}</dt><dd>${f[k]==null?'<span class="muted">Not found</span>':esc(['subtotal','tax','total'].includes(k)?inr(f[k]):k==='invoice_date'?day(f[k]):f[k])}</dd>`).join('')}
+  ${f.line_items.map(l=>`<dd class="wide">${esc(l.description)}<span class="muted">, ${l.qty??'?'} × ${inr(l.rate)||'?'} = ${inr(l.amount)||'?'}</span></dd>`).join('')}</dl>`;
+function stageHtml(s,r){
+  const body=(s.key==='extract'&&r.fields?fieldList(r.fields):'')+(s.items.length?`<ul class="items">${s.items.map(i=>`<li ${i.field&&r.boxes[i.field]?`data-field="${i.field}" tabindex="0"`:''}>${icon(i.result)}<span><b>${esc(i.label)}</b>${esc(i.note)}${i.run?` <a href="#/run/${esc(i.run)}">Open the earlier one</a>`:''}</span></li>`).join('')}</ul>`:'');
+  const head=`${icon(s.status)}<b>${esc(s.name)}</b><span class="small muted">${s.ms!=null&&s.status!=='skipped'?(s.ms<1?'&lt;1 ms':s.ms<1000?s.ms+' ms':(s.ms/1000).toFixed(1)+' s'):''}</span>${s.summary?`<span class="sum">${esc(s.summary)}</span>`:''}`;
+  return `<li class="stage ${s.status}" data-key="${s.key}">${body?`<details ${['flag','stop'].includes(s.status)?'open':''}><summary>${head}</summary>${body}</details>`:`<div class="row">${head}</div>`}</li>`}
+function slip(r){
+  const d=r.decision,f=r.fields;
+  if(r.status==='running'){const s=r.stages.find(s=>s.status==='running');return `<div class="slip"><p class="who">${esc(r.filename)}</p><h1>${s?esc(s.name):'Starting'}…</h1><p class="muted">Step ${s?r.stages.indexOf(s)+1:1} of ${r.stages.length}</p></div>`}
+  if(r.status==='failed')return `<div class="slip failed"><p class="who">Could not process ${esc(r.filename)}</p><h1>Nothing was approved</h1><p>${esc(r.error)}</p><p style="margin-top:14px"><a class="btn" href="#/">Try another file</a></p></div>`;
+  const h=r.human, state=h?`${STATUS[r.status]} by a reviewer`:{approved:'Approved automatically',review:'Needs review',rejected:'Rejected automatically'}[r.status];
+  const facts=[f.invoice_number&&'Invoice '+f.invoice_number,inr(f.total)].filter(Boolean).join(', ');
+  return `<div class="slip ${r.status}"><p class="who">${state}${facts?': '+esc(facts):''}</p><h1>${esc(d.headline)}</h1><ul>${d.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+   ${h?`<p><b>Reviewer's reason:</b> ${esc(h.note)} <span class="small">(${when(h.at)})</span></p>${r.status==='approved'?'<p>Payment goes to the bank account on file, not to any new account on the invoice.</p>':''}`:`<p><b>Next:</b> ${esc(d.next_step)}</p>`}
+   ${d.message&&!h?`<details><summary>Draft message to ${esc(d.message.to)}</summary><div class="mail" id="mail"><b>${esc(d.message.subject)}</b>\n\n${esc(d.message.body)}</div><button class="btn plain" id="copy">Copy message</button></details>`:''}
+   ${r.status==='review'?`<form class="decide"><label for="note">Your reason</label><input id="note" maxlength="500" autocomplete="off" placeholder="For example: confirmed with procurement"><div class="acts"><button class="btn" value="approved">Approve</button><button class="btn plain" value="rejected">Reject</button></div></form>`:''}</div>`}
+async function runView(id,v){
+  let last='',shown=0;
+  main.innerHTML=`<div class="crumb"><a href="#/history">All past runs</a><a href="#/">Process another invoice</a></div><div class="run"><div class="doc"><div class="sheet blank muted">Opening the document</div></div><div class="side"><div id="slip" aria-live="polite"></div><ol class="stages"></ol></div></div>`;
+  const draw=r=>{
+    const key=JSON.stringify(r);if(key===last)return;last=key;
+    const kept=$('#note')?.value;$('#slip').innerHTML=slip(r);if(kept&&$('#note'))$('#note').value=kept;
+    const open=new Set([...main.querySelectorAll('.stage details[open]')].map(d=>d.closest('li').dataset.key));
+    $('.stages').innerHTML=r.stages.map(s=>stageHtml(s,r)).join('');open.forEach(k=>{const d=$(`.stage[data-key="${k}"] details`);if(d)d.open=true});
+    if(r.pages&&shown!==r.pages){shown=r.pages;$('.doc').innerHTML=Array.from({length:r.pages},(_,i)=>`<div class="sheet" data-p="${i}"><img src="/api/runs/${r.id}/page/${i}.jpg" alt="Invoice page ${i+1}"></div>`).join('')}
+    if(!r.pages&&r.status==='failed')$('.doc').innerHTML='<div class="sheet blank muted">No preview for this file</div>';
+    const worst={};r.stages.flatMap(s=>s.items).forEach(i=>{if(i.field&&['flag','stop'].includes(i.result))worst[i.field]=i.result});
+    main.querySelectorAll('.mark').forEach(m=>m.remove());
+    Object.entries(r.boxes||{}).forEach(([k,b])=>{const p=$(`.sheet[data-p="${b.page}"]`);if(!p)return;const m=document.createElement('span');m.className='mark '+(worst[k]||'');m.dataset.f=k;m.title=LABEL[k];
+      m.style.cssText=`left:${b.x*100-.4}%;top:${b.y*100-.25}%;width:${b.w*100+.8}%;height:${b.h*100+.5}%`;p.append(m)});
+    main.querySelectorAll('[data-field]').forEach(li=>{const on=x=>()=>{const m=$(`.mark[data-f="${li.dataset.field}"]`);m?.classList.toggle('on',x)};li.onmouseenter=li.onfocus=on(true);li.onmouseleave=li.onblur=on(false)});
+    if($('#copy'))$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#mail').textContent);toast('Message copied')}catch{toast('Copying is blocked in this browser. Select the text instead.')}};
+    const form=$('.decide');if(form)form.onsubmit=async e=>{e.preventDefault();const action=e.submitter?.value||'approved';
+      try{draw(await api(`/api/runs/${id}/review`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,note:$('#note').value})}));toast(STATUS[action])}catch(x){toast(x.message);$('#note')?.focus()}};
+  };
+  let misses=0;
+  const tick=async()=>{let r;try{r=await api('/api/runs/'+id);misses=0}catch(e){if(v!==view)return;if(!last||++misses>8){main.innerHTML=`<h1>Can't show this run</h1><p style="margin:10px 0 18px">${esc(e.message)}</p><a class="btn" href="#/">Process an invoice</a>`;return}timer=setTimeout(tick,1000);return}
+    if(v!==view)return;draw(r);if(r.status==='running')timer=setTimeout(tick,250)};
+  await tick();
+}
+
+async function history(v){
+  let filter='all';
+  main.innerHTML=`<div class="top"><h1>Past runs</h1><button class="btn plain" id="reset">Reset demo</button></div><div id="list"></div>`;
+  $('#reset').onclick=async e=>{if(!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Delete all runs and restore the sample history?';setTimeout(()=>{if(e.target.isConnected){delete e.target.dataset.sure;e.target.textContent='Reset demo'}},5000);return}
+    e.target.disabled=true;e.target.textContent='Resetting';try{await api('/api/reset',{method:'POST'});toast('Demo reset')}catch(x){toast(x.message)}if(v===view)route()};
+  const tick=async()=>{const rs=await api('/api/runs');if(v!==view)return;
+    const of=s=>rs.filter(r=>s==='all'||r.status===s||(s==='rejected'&&r.status==='failed')),sum=a=>a.reduce((t,r)=>t+(r.total||0),0);
+    const btn=(s,l)=>`<button class="${s}" data-f="${s}" aria-pressed="${filter===s}"><strong>${of(s).length}</strong>${l}${s==='all'?'':`<br><span class="small">${inr(sum(of(s)))}</span>`}</button>`;
+    const focus=document.activeElement?.dataset?.f, rows=of(filter);
+    $('#list').innerHTML=`<div class="bar">${btn('all','All runs')}${btn('approved','Approved')}${btn('review','Needs review')}${btn('rejected','Rejected or unreadable')}</div>
+    <div class="scroll"><table><thead><tr><th>Invoice</th><th>Vendor</th><th class="num">Total</th><th>PO</th><th>Status</th><th>Outcome</th><th>Run</th></tr></thead><tbody>${rows.map(r=>`<tr class="go" data-id="${r.id}"><td><a href="#/run/${r.id}">${esc(r.invoice_number||r.filename)}</a></td><td>${esc(r.vendor||'Unknown')}</td><td class="num">${inr(r.total)}</td><td style="white-space:nowrap">${esc(r.po_number||'None')}</td><td><span class="tag ${r.status}">${STATUS[r.status]}</span></td><td>${esc(r.human?'Reviewer: '+r.human.note:r.headline||'')}</td><td class="small muted" style="white-space:nowrap">${when(r.created)}${r.seeded?'<br>Sample history':r.replaced?'<br>Run again later':''}</td></tr>`).join('')||`<tr><td colspan="7">No runs here yet. <a href="#/">Process an invoice</a></td></tr>`}</tbody></table></div>`;
+    main.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;clearTimeout(timer);tick()});if(focus)$(`[data-f="${focus}"]`)?.focus();
+    main.querySelectorAll('tr.go').forEach(t=>t.onclick=e=>{if(!e.target.closest('a'))location.hash='#/run/'+t.dataset.id});
+    timer=setTimeout(()=>tick().catch(()=>{}),rs.some(r=>r.status==='running')?800:5000)};
+  await tick();
+}
+
+async function records(v){
+  const d=await api('/api/records');if(v!==view)return;const p=d.policy,vn=Object.fromEntries(d.vendors.map(x=>[x.id,x.name]));
+  main.innerHTML=`<h1 style="margin-bottom:8px">POs, vendors and rules</h1><p class="muted" style="margin-bottom:28px;max-width:70ch">What each invoice for ${esc(d.buyer.name)} is checked against. All companies and figures are fictional.</p>
+  <section><h2>Purchase orders</h2><div class="scroll"><table><thead><tr><th>PO</th><th>Vendor</th><th>Items</th><th class="num">Value with tax</th><th>Billed so far</th><th class="num">Left</th></tr></thead><tbody>${d.purchase_orders.map(o=>`<tr><td><b>${esc(o.po_number)}</b></td><td>${esc(vn[o.vendor_id])}</td><td>${o.lines.map(l=>`${esc(l.description)}<span class="muted">, ${l.qty} × ${inr(l.rate)}</span>`).join('<br>')}</td><td class="num">${inr(o.total)}</td><td>${inr(o.approved)} approved${o.waiting?`, ${inr(o.waiting)} in review`:''}<div class="used" aria-hidden="true"><i style="width:${Math.min(100,o.approved/o.total*100)}%"></i><i style="width:${Math.max(0,Math.min(100-o.approved/o.total*100,o.waiting/o.total*100))}%"></i></div></td><td class="num">${inr(Math.round((o.total-o.approved)*100)/100)}</td></tr>`).join('')}</tbody></table></div></section>
+  <section><h2>Vendors</h2><div class="scroll"><table><thead><tr><th>Vendor</th><th>Tax ID (GSTIN)</th><th>Bank account</th><th>Phone</th><th>Status</th></tr></thead><tbody>${d.vendors.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.gstin)}</td><td>${esc(x.bank_account)}</td><td>${esc(x.phone)}</td><td><span class="tag ${x.status==='approved'?'approved':'rejected'}">${x.status==='approved'?'Approved':'Blocked'}</span></td></tr>`).join('')}</tbody></table></div></section>
+  <section><h2>Rules</h2><ul class="rules"><li><b>Approved</b> only when every check passes. Any doubt goes to a person.</li><li><b>Rejected</b> only for a blocked vendor or an exact repeat of an invoice already approved or in review.</li><li>An invoice can go over its PO balance by ${p.tolerance_pct}% of the PO or ${inr(p.tolerance_cap)}, whichever is lower.</li><li>Same vendor and amount within ${p.near_duplicate_days} days, with a similar number or the same date, is held as a possible duplicate.</li><li>Any change to bank details is held, even when everything else matches.</li><li>Invoices above ${inr(p.auto_approve_limit)} always need a person.</li><li>AI only reads the document. These rules make the decision.</li></ul></section>`;
+}
+async function route(){
+  const v=++view;clearTimeout(timer);$('#toast').textContent='';const h=location.hash||'#/',m=h.match(/^#\/run\/(\w+)/);
+  document.querySelectorAll('nav a').forEach(a=>{const on=a.getAttribute('href')===(m?'#/history':h);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
+  try{await(m?runView(m[1],v):h==='#/history'?history(v):h==='#/records'?records(v):home(v))}catch(e){if(v===view)main.innerHTML=`<h1>This page didn't load</h1><p style="margin:10px 0 18px">${esc(e.message)}</p><button class="btn" onclick="route()">Try again</button>`}
+}
+addEventListener('hashchange',()=>{route();scrollTo(0,0);main.focus()});route();
