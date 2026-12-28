@@ -58,7 +58,7 @@ def test_ai_request_retry_and_fallback(st, monkeypatch):
     ans = reader.read_with_rules(reader.load(sample("1_clean_match"), "x")[1])
     def post(url, headers, json, timeout):
         calls.append(url); assert headers["x-goog-api-key"] == "k" and "k" not in url.split("?")[1:]
-        return R(503) if "3.5" in url else R(200, {"candidates": [{"content": {"parts": [{"text": __import__("json").dumps(ans)}]}}]})
+        return R(503) if "3.5-flash-lite" in url else R(200, {"candidates": [{"content": {"parts": [{"text": __import__("json").dumps(ans)}]}}]})
     monkeypatch.setenv("GEMINI_API_KEY", "k"); monkeypatch.setattr(reader.httpx, "post", post); monkeypatch.setattr(reader.time, "sleep", lambda s: None)
     r = st.create("x", pipeline.new_stages()); pipeline.execute(r, sample("1_clean_match"), st)
     assert r["status"] == "approved" and r["reader"] == "gemini-3.1-flash-lite" and len(calls) == 3
@@ -117,3 +117,9 @@ def test_dropped_connection_and_restart(st):
     import psycopg
     with psycopg.connect(st.url, autocommit=True) as c: c.execute("select pg_terminate_backend(pid) from pg_stat_activity where pid <> pg_backend_pid() and datname = current_database()")
     st.save(r); again = Store(url=st.url); assert again.get(r["id"]) == st.get(r["id"]) and again.page(r["id"], 0)[:2] == b"\xff\xd8"
+def test_hanging_ai_gives_up(st, monkeypatch):
+    clock = [0.0]; tried = []
+    def hang(url, headers, json, timeout): tried.append(url); clock[0] += timeout; raise reader.httpx.ReadTimeout("slow")
+    monkeypatch.setenv("GEMINI_API_KEY", "k"); monkeypatch.setattr(reader.httpx, "post", hang); monkeypatch.setattr(reader.time, "monotonic", lambda: clock[0])
+    with pytest.raises(RuntimeError): reader.read_with_ai(b"x", "application/pdf")
+    assert clock[0] <= 40 and len(tried) == 2
