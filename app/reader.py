@@ -38,7 +38,7 @@ def load(data: bytes, filename: str):
         images = []
         for i in range(n):
             page = pdf[i]
-            scale = min((200 if scanned else 110)/72, 2600/max(page.get_size()))
+            scale = min((200 if scanned else 150)/72, 2600/max(page.get_size()))
             images.append(page.render(scale=scale).to_pil().convert("RGB"))
     else:
         try:
