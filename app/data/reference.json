@@ -1,0 +1,206 @@
+{
+ "buyer": {
+  "name": "Kestrel Kitchens Pvt Ltd",
+  "address": "14 Foundry Lane, Peenya, Bengaluru 560058",
+  "gstin": "29AAACK0001K1ZY"
+ },
+ "vendors": [
+  {
+   "id": "V-01",
+   "name": "Sahyadri Packaging Pvt Ltd",
+   "gstin": "29AAACS0002S1Z9",
+   "bank_account": "50200011223344",
+   "ifsc": "DEMO0000101",
+   "email": "accounts@sahyadri-packaging.example",
+   "phone": "080 5550 0101",
+   "status": "approved"
+  },
+  {
+   "id": "V-02",
+   "name": "Nilgiri Cold Chain Logistics",
+   "gstin": "33AAAFN0003N1ZS",
+   "bank_account": "918020033445566",
+   "ifsc": "DEMO0000202",
+   "email": "billing@nilgiri-coldchain.example",
+   "phone": "0422 555 0102",
+   "status": "approved"
+  },
+  {
+   "id": "V-03",
+   "name": "Brightline Office Supplies",
+   "gstin": "29AAAFB0004B1ZH",
+   "bank_account": "37788990011",
+   "ifsc": "DEMO0000303",
+   "email": "ar@brightline-office.example",
+   "phone": "080 5550 0103",
+   "status": "approved"
+  },
+  {
+   "id": "V-04",
+   "name": "Tungabhadra Fabricators",
+   "gstin": "29AAAFT0005T1ZX",
+   "bank_account": "64120009988776",
+   "ifsc": "DEMO0000404",
+   "email": "office@tungabhadra-fab.example",
+   "phone": "08394 555 104",
+   "status": "approved"
+  },
+  {
+   "id": "V-05",
+   "name": "Coral Bay Software LLP",
+   "gstin": "27AAAFC0006C1ZG",
+   "bank_account": "000405112233",
+   "ifsc": "DEMO0000505",
+   "email": "finance@coralbay-software.example",
+   "phone": "022 5550 0105",
+   "status": "approved"
+  },
+  {
+   "id": "V-06",
+   "name": "Zenith Trade Links",
+   "gstin": "29AAAFZ0007Z1ZD",
+   "bank_account": "11223300998",
+   "ifsc": "DEMO0000606",
+   "email": "sales@zenith-tradelinks.example",
+   "phone": "080 5550 0106",
+   "status": "blocked",
+   "note": "Blocked in Sept 2026 after failed compliance review"
+  }
+ ],
+ "purchase_orders": [
+  {
+   "po_number": "PO-4098",
+   "vendor_id": "V-01",
+   "date": "2026-10-05",
+   "status": "open",
+   "tax_rate": 18,
+   "lines": [
+    {
+     "description": "Printed cartons 10x8x6 in",
+     "qty": 3000,
+     "rate": 18
+    }
+   ],
+   "subtotal": 54000,
+   "total": 63720.0
+  },
+  {
+   "po_number": "PO-4101",
+   "vendor_id": "V-01",
+   "date": "2026-11-18",
+   "status": "open",
+   "tax_rate": 18,
+   "lines": [
+    {
+     "description": "Corrugated cartons 12x10x8 in",
+     "qty": 4000,
+     "rate": 21.5
+    },
+    {
+     "description": "BOPP packing tape 48 mm",
+     "qty": 300,
+     "rate": 42
+    }
+   ],
+   "subtotal": 98600.0,
+   "total": 116348.0
+  },
+  {
+   "po_number": "PO-4102",
+   "vendor_id": "V-02",
+   "date": "2026-10-01",
+   "status": "open",
+   "tax_rate": 18,
+   "lines": [
+    {
+     "description": "Refrigerated freight Bengaluru to Chennai",
+     "qty": 20,
+     "rate": 18500
+    }
+   ],
+   "subtotal": 370000,
+   "total": 436600.0
+  },
+  {
+   "po_number": "PO-4103",
+   "vendor_id": "V-03",
+   "date": "2026-11-10",
+   "status": "open",
+   "tax_rate": 18,
+   "lines": [
+    {
+     "description": "A4 copier paper 75 gsm, box",
+     "qty": 60,
+     "rate": 1450
+    },
+    {
+     "description": "Toner cartridge TN-2365",
+     "qty": 12,
+     "rate": 2150
+    }
+   ],
+   "subtotal": 112800,
+   "total": 133104.0
+  },
+  {
+   "po_number": "PO-4104",
+   "vendor_id": "V-04",
+   "date": "2026-11-20",
+   "status": "open",
+   "tax_rate": 18,
+   "lines": [
+    {
+     "description": "SS 304 prep table 6 ft",
+     "qty": 8,
+     "rate": 16500
+    },
+    {
+     "description": "Wall shelf SS 304 4 ft",
+     "qty": 16,
+     "rate": 3200
+    }
+   ],
+   "subtotal": 183200,
+   "total": 216176.0
+  },
+  {
+   "po_number": "PO-4105",
+   "vendor_id": "V-04",
+   "date": "2026-11-25",
+   "status": "open",
+   "tax_rate": 18,
+   "lines": [
+    {
+     "description": "Exhaust hood 8 ft with filters",
+     "qty": 3,
+     "rate": 42000
+    }
+   ],
+   "subtotal": 126000,
+   "total": 148680.0
+  },
+  {
+   "po_number": "PO-4106",
+   "vendor_id": "V-05",
+   "date": "2026-09-15",
+   "status": "open",
+   "tax_rate": 18,
+   "lines": [
+    {
+     "description": "Inventory software annual licence",
+     "qty": 25,
+     "rate": 7200
+    }
+   ],
+   "subtotal": 180000,
+   "total": 212400.0
+  }
+ ],
+ "policy": {
+  "tolerance_pct": 2,
+  "tolerance_cap": 2000,
+  "auto_approve_limit": 500000,
+  "max_age_days": 180,
+  "near_duplicate_days": 45
+ }
+}
