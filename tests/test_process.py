@@ -123,3 +123,9 @@ def test_hanging_ai_gives_up(st, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k"); monkeypatch.setattr(reader.httpx, "post", hang); monkeypatch.setattr(reader.time, "monotonic", lambda: clock[0])
     with pytest.raises(RuntimeError): reader.read_with_ai(b"x", "application/pdf")
     assert clock[0] <= 40 and len(tried) == 2
+def test_side_by_side(st):
+    c = go(st, sample("2_split_over_po"))["comparison"]; r = c["rows"][0]
+    assert (r["ordered"], r["before"], r["now"], r["bad_qty"]) == (20, 16, 7, True) and c["left"] == -65490 and c["over"]
+    c = go(st, sample("1_clean_match"))["comparison"]; assert c["left"] == 0 or not c["over"]; assert not any(x["bad_qty"] or x["bad_rate"] for x in c["rows"])
+    c = go(st, sample("4_scan_no_po"))["comparison"]; assert c["suggested"] and c["po_number"] == "PO-4104"
+    c = go(st, doc(no="SPL/90", rows=["Packaging supplies as agreed 50,000.00"], foot=("Subtotal 50,000.00", "CGST 9% 4,500.00", "SGST 9% 4,500.00", "Total 59,000.00")))["comparison"]; assert c["rows"][-1]["ordered"] is None
