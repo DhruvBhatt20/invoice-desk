@@ -51,7 +51,7 @@ async function home(v){
    <label class="drop"><input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg"><span class="copy pink"></span><span class="copy yellow"></span><span class="copy top"><span class="ask"><b>Choose an invoice</b><span>or drop it here</span><span class="small">PDF, PNG or JPG, up to 10 MB</span></span><img alt="" hidden></span></label>
    <p class="small muted" style="margin-top:12px">This is a public demo, so anyone with the link can see uploads. Don't use real invoices.${rec.ai?' Files are sent to Google Gemini to be read.':' No AI key is set, so the backup reader is in use.'}</p></div>
    <div><h2>Or run a sample</h2><ul class="samples">${samples.map(s=>`<li data-prev="${s.key}"><div><b>${esc(s.name)}</b><span class="muted">${esc(s.about)}</span></div><a class="small" href="/api/samples/${s.key}.pdf" target="_blank" aria-label="View ${esc(s.name)} PDF">View PDF</a><button class="btn plain" data-s="${s.key}" aria-label="Run ${esc(s.name)}">Run</button></li>`).join('')}</ul>
-   <p class="small muted" style="margin-top:12px">Samples can be run as often as you like. To see a repeat rejected, run one, then upload its PDF.</p></div></div>`;
+   <p class="small muted" style="margin-top:12px">You can run samples as many times as you like. To test the duplicate check, run a sample, then download its PDF and upload it. The app will reject it.</p></div></div>`;
   const go=async f=>{try{const r=await f();location.hash='#/run/'+r.id}catch(e){toast(e.message)}};
   const send=f=>{if(!f)return;const d=new FormData();d.append('file',f);go(()=>api('/api/runs',{method:'POST',body:d}))};
   main.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>go(()=>api(`/api/samples/${b.dataset.s}/run`,{method:'POST'})));
