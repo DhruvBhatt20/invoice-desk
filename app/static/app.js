@@ -15,13 +15,13 @@ let view=0,timer;
 /* ---- cursor ---- */
 const mouse=matchMedia('(hover:hover) and (pointer:fine)'),calm=matchMedia('(prefers-reduced-motion:reduce)'),wide=matchMedia('(min-width:901px)');
 const lens=$('#lens'),peekBox=$('#peek'),wire=$('#wire'),root=document.documentElement;
-let px=0,py=0,queued=false,linked=null,peekT;
+let zoom=false,px=0,py=0,queued=false,linked=null,peekT;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 addEventListener('pointermove',e=>{if(!mouse.matches)return;px=e.clientX;py=e.clientY;if(!queued){queued=true;requestAnimationFrame(follow)}},{passive:true});
 function follow(){
   queued=false;root.style.setProperty('--mx',px+'px');root.style.setProperty('--my',py+'px');
   const pile=$('.drop');if(pile&&!calm.matches){const b=pile.getBoundingClientRect(),x=clamp((px-b.left-b.width/2)/innerWidth*2,-1,1),y=clamp((py-b.top-b.height/2)/innerHeight*2,-1,1);pile.style.setProperty('--tx',x.toFixed(3));pile.style.setProperty('--ty',y.toFixed(3))}
-  const img=document.elementFromPoint(px,py)?.closest('.sheet')?.querySelector('img');
+  const img=zoom&&document.elementFromPoint(px,py)?.closest('.sheet')?.querySelector('img');
   lens.hidden=!img||!img.complete;
   if(!lens.hidden){const b=img.getBoundingClientRect(),z=2.1,w=260,h=130,x=px-b.left,y=py-b.top;
     lens.style.backgroundImage=`url(${img.src})`;lens.style.backgroundSize=`${b.width*z}px ${b.height*z}px`;lens.style.backgroundPosition=`${w/2-x*z}px ${h/2-y*z}px`;
@@ -82,7 +82,8 @@ function slip(r){
    ${r.status==='review'?`<form class="decide"><label for="note">Your reason</label><input id="note" maxlength="500" autocomplete="off" placeholder="For example: confirmed with procurement"><div class="acts"><button class="btn" value="approved">Approve</button><button class="btn plain" value="rejected">Reject</button></div></form>`:''}</div>`}
 async function runView(id,v){
   let last='',shown=0;
-  main.innerHTML=`<div class="crumb"><a href="#/history">All past runs</a><a href="#/">Process another invoice</a></div><div class="run"><div class="doc" id="doc"><div class="sheet blank muted">Opening the document</div></div><div class="side"><div id="slip" aria-live="polite"></div><ol class="stages"></ol></div></div>`;
+  main.innerHTML=`<div class="crumb"><a href="#/history">All past runs</a><a href="#/">Process another invoice</a></div><div class="run"><div class="left"><div class="doc" id="doc"><div class="sheet blank muted">Opening the document</div></div><button class="zoom" id="zoom" type="button" aria-label="Magnifier" title="Magnifier"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6"/></svg></button></div><div class="side"><div id="slip" aria-live="polite"></div><ol class="stages"></ol></div></div>`;
+  const zb=$('#zoom'),setZoom=on=>{zoom=on;zb.setAttribute('aria-pressed',on);zb.title=on?'Turn magnifier off':'Turn magnifier on';$('.left').classList.toggle('zooming',on);if(!on)lens.hidden=true};setZoom(zoom);zb.onclick=()=>setZoom(!zoom);
   let pointed=false;
   const draw=r=>{
     const key=JSON.stringify(r);if(key===last)return;last=key;
