@@ -176,6 +176,27 @@ def against_po(f, p, billed, waiting, policy):
     else: out.append(item("pass", "PO balance", f"{sofar}. {inr(-over)} will be left after this.{extra}", "total"))
     return out
 
+def side_by_side(f, p, earlier, waiting, items):
+    """The invoice next to its PO, for display only. earlier: fields of approved invoices already on this PO."""
+    flagged = {i["code"] for i in items if i["result"] == "flag"}
+    def pick(l):
+        i = max(range(len(p["lines"])), key=lambda i: similar(l["description"], p["lines"][i]["description"]))
+        return i if similar(l["description"], p["lines"][i]["description"]) >= .5 else None
+    rows = [dict(description=q["description"], ordered=q["qty"], po_rate=q["rate"], before=0, now=None, rate=None, bad_qty=False, bad_rate=False) for q in p["lines"]]
+    for e in earlier:
+        for l in e["line_items"]:
+            if (i := pick(l)) is not None: rows[i]["before"] += l["qty"] or 0
+    extra = []
+    for l in f["line_items"]:
+        i = pick(l)
+        if i is None: extra.append(dict(description=l["description"], ordered=None, po_rate=None, before=None, now=l["qty"], rate=l["rate"], amount=l["amount"], bad_qty=False, bad_rate="lines" in flagged)); continue
+        r = rows[i]; r["now"] = (r["now"] or 0) + (l["qty"] or 0); r["rate"] = l["rate"]
+        r["bad_qty"] = bool(flagged & {"over_po", "lines"}) and r["before"] + r["now"] > r["ordered"]
+        r["bad_rate"] = "lines" in flagged and bool(l["rate"]) and l["rate"] > r["po_rate"] * 1.02
+    before = round(sum(e["total"] or 0 for e in earlier), 2)
+    return dict(po_number=p["po_number"], rows=rows + extra, total=p["total"], before=before, now=f.get("total"), waiting=waiting,
+                left=round(p["total"] - before - (f.get("total") or 0), 2), over="over_po" in flagged, suggested=not f.get("po_number"))
+
 # 6. Decide
 def decide(f, v, p, items, policy):
     stops, flags = [i for i in items if i["result"] == "stop"], [i for i in items if i["result"] == "flag"]
