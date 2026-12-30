@@ -12,10 +12,10 @@ MAX_BYTES = 10 * 1024 * 1024
 PAUSE = float(os.getenv("STAGE_PAUSE", "0.45"))  # short gap before each stage so people can follow it; 0 for full speed
 SAMPLES = [
     ("1_clean_match", "Clean match", "Everything agrees with the PO"),
-    ("2_split_over_po", "Split PO goes over", "Third invoice on one PO, and the balance runs out"),
-    ("3_resubmitted", "Resubmitted invoice", "Same bill, slightly different number"),
-    ("4_scan_no_po", "Scan with no PO number", "Image only, so the PO has to be worked out"),
     ("5_bank_changed", "Changed bank account", "Matches the PO, but asks to be paid elsewhere"),
+    ("3_resubmitted", "Resubmitted invoice", "Same bill, slightly different number"),
+    ("2_split_over_po", "Split PO goes over", "Third invoice on one PO, and the balance runs out"),
+    ("4_scan_no_po", "Scan with no PO number", "Image only, so the PO has to be worked out"),
 ]
 store, slots, seeding = Store(), threading.BoundedSemaphore(4), threading.Lock()
 app = FastAPI(title="Invoice Desk", docs_url=None, redoc_url=None)
