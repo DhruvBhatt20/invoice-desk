@@ -182,10 +182,10 @@ def side_by_side(f, p, earlier, waiting, items):
     def pick(l):
         i = max(range(len(p["lines"])), key=lambda i: similar(l["description"], p["lines"][i]["description"]))
         return i if similar(l["description"], p["lines"][i]["description"]) >= .5 else None
-    rows = [dict(description=q["description"], ordered=q["qty"], po_rate=q["rate"], before=0, now=None, rate=None, bad_qty=False, bad_rate=False) for q in p["lines"]]
+    rows = [dict(description=q["description"], ordered=q["qty"], po_rate=q["rate"], before=0, parts=[], now=None, rate=None, bad_qty=False, bad_rate=False) for q in p["lines"]]
     for e in earlier:
         for l in e["line_items"]:
-            if (i := pick(l)) is not None: rows[i]["before"] += l["qty"] or 0
+            if (i := pick(l)) is not None and l["qty"]: rows[i]["before"] += l["qty"]; rows[i]["parts"].append(l["qty"])
     extra = []
     for l in f["line_items"]:
         i = pick(l)
@@ -196,6 +196,20 @@ def side_by_side(f, p, earlier, waiting, items):
     before = round(sum(e["total"] or 0 for e in earlier), 2)
     return dict(po_number=p["po_number"], rows=rows + extra, total=p["total"], before=before, now=f.get("total"), waiting=waiting,
                 left=round(p["total"] - before - (f.get("total") or 0), 2), over="over_po" in flagged, suggested=not f.get("po_number"))
+
+def explain_quantities(items, comparison):
+    """Says an over-the-PO hold in quantities when more was billed than ordered. Wording only: the result is already set."""
+    i = next((i for i in items if i["code"] == "over_po"), None)
+    rows = [r for r in comparison["rows"] if r["bad_qty"]]
+    if not i or not rows or comparison["left"] >= 0: return
+    notes = []
+    for r in rows:
+        left = max(r["ordered"] - r["before"], 0)
+        done = " + ".join(f"{q:g}" for q in r["parts"]) + (f" = {r['before']:g}" if len(r["parts"]) > 1 else "") if r["parts"] else "none"
+        notes.append(f"“{r['description']}”: {r['ordered']:g} ordered, {done} already approved, so {left:g} left. This invoice bills {r['now']:g}, which is {r['now'] - left:g} too many.")
+    i["note"] = " ".join(notes) + f" That takes the PO {inr(i['over'])} over its value." + (f" Another {inr(comparison['waiting'])} is waiting for review." if comparison["waiting"] else "")
+    i["quantities"] = " ".join(notes)
+    i["head"] = f"Hold: {rows[0]['now']:g} billed, but only {max(rows[0]['ordered'] - rows[0]['before'], 0):g} left on the purchase order" if len(rows) == 1 else f"Hold: {len(rows)} items billed beyond the quantity ordered"
 
 # 6. Decide
 def decide(f, v, p, items, policy):
@@ -221,7 +235,7 @@ def decide(f, v, p, items, policy):
     elif c == "near_duplicate": head, step, msg = f"Hold: probably {i.get('other') or 'an earlier invoice'} sent again", "Ask the vendor whether this replaces the earlier invoice.", m(ven, f"Is invoice {no} a replacement for {i.get('other')}?", f"{hi}Invoice {no} has the same amount as {i.get('other')}, which we have already received. Please confirm whether it is a replacement or a separate order. If it is separate, please share the delivery details.{bye}")
     elif c == "unknown_vendor": head, step, msg = "Hold: vendor is not on the approved list", "Start vendor onboarding, or reject if nobody ordered this.", m("procurement@kestrel.example", f"Invoice from unknown vendor: {who}", f"Hello,\n\nWe received invoice {no} from {who}, which is not on our vendor list. Did anyone order from them? If so, please start onboarding.{bye}")
     elif c == "vendor": head, step, msg = "Hold: vendor details don't match our records", f"Confirm with {who} using the contact details on file.", None
-    elif c == "over_po": head, step, msg = f"Hold: {inr(i['over'])} over the purchase order", f"Ask procurement to amend {p['po_number']}, or ask the vendor for a corrected invoice.", m("procurement@kestrel.example", f"{p['po_number']} is over by {inr(i['over'])}", f"Hello,\n\nInvoice {no} from {who} for {inr(f['total'])} takes {p['po_number']} over its value by {inr(i['over'])}.\n\nWas extra work agreed? If so, please amend the PO. If not, we will ask the vendor for a corrected invoice.{bye}")
+    elif c == "over_po": head, step, msg = i.get("head") or f"Hold: {inr(i['over'])} over the purchase order", f"Ask procurement to amend {p['po_number']}, or ask the vendor for a corrected invoice.", m("procurement@kestrel.example", f"{p['po_number']} is over by {inr(i['over'])}", f"Hello,\n\nInvoice {no} from {who} for {inr(f['total'])} takes {p['po_number']} over its value by {inr(i['over'])}.{' ' + i['quantities'] if i.get('quantities') else ''}\n\nWas extra work agreed? If so, please amend the PO. If not, we will ask the vendor for a corrected invoice.{bye}")
     elif c == "lines": head, step, msg = "Hold: items or rates don't match the purchase order", "Check the differences with procurement.", m(ven, f"Query on invoice {no}", f"{hi}We can't process invoice {no} yet. {i['note']}\n\nPlease confirm or send a corrected invoice.{bye}")
     elif c == "po_guess": head, step, msg = f"Hold: confirm this belongs to {p['po_number']}", f"Approve if {p['po_number']} is right. If you're not sure, ask the vendor.", m(ven, f"PO number for invoice {no}", f"{hi}Invoice {no} has no purchase order number. We think it belongs to {p['po_number']}. Please confirm, and include the PO number on future invoices.{bye}")
     elif c in ("po_vendor", "po_closed", "po_missing"): head, step, msg = "Hold: no usable purchase order", "Ask the vendor for the correct PO number.", m(ven, f"PO number needed for invoice {no}", f"{hi}We can't match invoice {no} to an open purchase order. Please send us the correct PO number.{bye}")

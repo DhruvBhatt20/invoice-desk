@@ -61,8 +61,11 @@ def execute(run, data, store, pause=0.0, use_ai=True):
             with Stage("match") as s:
                 p, s["items"] = checks.find_po(f, v, ref["purchase_orders"], total("approved")); seen += s["items"]; run["po_number"] = p and p["po_number"]
                 _sum(s, f"Matched to {p['po_number']}" if p else "")
-            with Stage("compare") as s: s["items"] = checks.against_po(f, p, total("approved"), total("review"), policy); seen += s["items"]; _sum(s, "Items, rates and balance agree" if p else "Skipped")
-            if p: run["comparison"] = checks.side_by_side(f, p, [r["fields"] for r in prior if r["status"] == "approved" and r.get("po_number") == p["po_number"]], total("review")(p["po_number"]), s["items"])
+            with Stage("compare") as s:
+                s["items"] = checks.against_po(f, p, total("approved"), total("review"), policy); seen += s["items"]; _sum(s, "Items, rates and balance agree" if p else "Skipped")
+                if p:
+                    run["comparison"] = checks.side_by_side(f, p, [r["fields"] for r in prior if r["status"] == "approved" and r.get("po_number") == p["po_number"]], total("review")(p["po_number"]), s["items"])
+                    checks.explain_quantities(s["items"], run["comparison"])
             with Stage("decide") as s:
                 before = len(seen); run["decision"] = d = checks.decide(f, v, p, seen, policy); s["items"] = seen[before:]
                 s["summary"] = {"approved": "All checks passed", "review": "Needs a person", "rejected": "Rejected"}[d["outcome"]]

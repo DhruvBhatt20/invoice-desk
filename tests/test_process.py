@@ -23,7 +23,9 @@ def test_samples(st):
             "4_scan_no_po": ("review", {"po_guess"}), "5_bank_changed": ("review", {"bank"})}
     for k, (status, c) in want.items():
         r = go(st, sample(k)); assert (r["status"], codes(r)) == (status, c), (k, r["decision"])
-        if k == "2_split_over_po": assert "₹65,490" in r["decision"]["headline"]
+        if k == "2_split_over_po":
+            d = r["decision"]; assert "7 billed, but only 4 left" in d["headline"]
+            assert "20 ordered, 8 + 8 = 16 already approved, so 4 left" in d["reasons"][0] and "3 too many" in d["message"]["body"] and "₹65,490" in d["reasons"][0]
         if k == "4_scan_no_po": assert r["po_number"] == "PO-4104" and r["scanned"]
 def test_same_file_twice(st):
     go(st, sample("1_clean_match")); r = go(st, sample("1_clean_match")); assert r["status"] == "rejected" and codes(r) >= {"duplicate"}
